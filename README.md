@@ -45,9 +45,11 @@ The IKEv2 SA and the IPsec child SA are established on both peers.
 
 ## BGP over the tunnel
 
-The eBGP session is Established, and each side learns the other site's LAN.
+HW-AR-1 learns the PA-1 LAN `192.168.101.0/24` over eBGP, with Tunnel0/0/0 as the outgoing interface.
 
-![BGP peer and routes on HW-AR-1](images/4-hw-bgp.png)
+![BGP routes on HW-AR-1](images/4-hw-bgp.png)
+
+On PA-1, the peer HW-AR is Established, and the HW-AR-1 LAN `192.168.201.0/24` is installed with next hop 10.10.1.2.
 
 ![BGP peer and routes on PA-1](images/5-pa-bgp.png)
 
@@ -55,19 +57,17 @@ The eBGP session is Established, and each side learns the other site's LAN.
 
 ## Site-to-site connectivity
 
-PC1 and PC2 reach each other through the encrypted tunnel.
+PC1 and PC2 ping each other. The trace from each side goes through the tunnel addresses: PC1 reaches PC2 via 192.168.101.1 and then 10.10.1.2, and PC2 reaches PC1 via 192.168.201.1 and then 10.10.1.1. The last hop replies with "port unreachable", which is how a VPCS trace normally ends.
 
-![PC1 to PC2 ping](images/6-pc1-to-pc2.png)
-
-![PC2 to PC1 ping](images/7-pc2-to-pc1.png)
+![Ping and trace between PC1 and PC2](images/6-ping-and-trace.png)
 
 ---
 
 ## Encrypted traffic counters
 
-The tunnel counters on PA-1 show traffic encrypted and decrypted with no errors.
+On PA-1, the tunnel counters show packets encrypted and decrypted, with zero authentication and decryption errors.
 
-![PA-1 tunnel counters](images/8-pa-vpn-flow.png)
+![PA-1 tunnel counters](images/7-pa-vpn-flow.png)
 
 ---
 
