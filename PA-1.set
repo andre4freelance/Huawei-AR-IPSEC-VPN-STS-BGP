@@ -1,0 +1,89 @@
+# PA-1 — Palo Alto VM-Series, PAN-OS 11.2.5
+# Output of `show network`, `show zone` and `show rulebase security` in set
+# format, captured 2026-12-17. Factory-default crypto, QoS and monitor profiles
+# are omitted. The pre-shared key is replaced with <PSK>. Use the same value on
+# HW-AR-1. Run these lines in configure mode, then `commit`.
+
+# Interfaces
+set network interface ethernet ethernet1/1 layer3 ip 10.201.0.124/31
+set network interface ethernet ethernet1/2 layer3 ip 192.168.101.1/24
+set network interface ethernet ethernet1/2 layer3 interface-management-profile allow-ping
+set network interface tunnel units tunnel.1 ip 10.10.1.1/30
+set network interface tunnel units tunnel.1 interface-management-profile allow-ping
+set network profiles interface-management-profile allow-ping ping yes
+
+# Zones
+set zone untrust network layer3 ethernet1/1
+set zone trust network layer3 ethernet1/2
+set zone vpn network layer3 tunnel.1
+
+# Virtual router and default route
+set network virtual-router default interface [ ethernet1/1 ethernet1/2 tunnel.1 ]
+set network virtual-router default routing-table ip static-route default destination 0.0.0.0/0
+set network virtual-router default routing-table ip static-route default nexthop ip-address 10.201.0.125
+set network virtual-router default routing-table ip static-route default interface ethernet1/1
+
+# IKE (phase 1) and IPsec (phase 2) crypto profiles
+set network ike crypto-profiles ike-crypto-profiles IKE-HW dh-group group14
+set network ike crypto-profiles ike-crypto-profiles IKE-HW encryption aes-256-cbc
+set network ike crypto-profiles ike-crypto-profiles IKE-HW hash sha256
+set network ike crypto-profiles ike-crypto-profiles IKE-HW lifetime hours 8
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-HW dh-group group14
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-HW esp authentication sha256
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-HW esp encryption aes-256-cbc
+set network ike crypto-profiles ipsec-crypto-profiles IPSEC-HW lifetime hours 1
+
+# IKEv2 gateway
+set network ike gateway HW-GW authentication pre-shared-key key <PSK>
+set network ike gateway HW-GW protocol version ikev2
+set network ike gateway HW-GW protocol ikev2 ike-crypto-profile IKE-HW
+set network ike gateway HW-GW local-address interface ethernet1/1
+set network ike gateway HW-GW local-address ip 10.201.0.124/31
+set network ike gateway HW-GW peer-address ip 10.205.23.16
+
+# Route-based IPsec tunnel
+set network tunnel ipsec HW-TUN auto-key ike-gateway HW-GW
+set network tunnel ipsec HW-TUN auto-key ipsec-crypto-profile IPSEC-HW
+set network tunnel ipsec HW-TUN tunnel-interface tunnel.1
+
+# eBGP over the tunnel
+set network virtual-router default protocol bgp enable yes
+set network virtual-router default protocol bgp router-id 10.201.0.124
+set network virtual-router default protocol bgp local-as 65020
+set network virtual-router default protocol bgp install-route yes
+set network virtual-router default protocol bgp peer-group PG-HW type ebgp
+set network virtual-router default protocol bgp peer-group PG-HW enable yes
+set network virtual-router default protocol bgp peer-group PG-HW peer HW-AR peer-as 65010
+set network virtual-router default protocol bgp peer-group PG-HW peer HW-AR enable yes
+set network virtual-router default protocol bgp peer-group PG-HW peer HW-AR local-address interface tunnel.1
+set network virtual-router default protocol bgp peer-group PG-HW peer HW-AR local-address ip 10.10.1.1/30
+set network virtual-router default protocol bgp peer-group PG-HW peer HW-AR peer-address ip 10.10.1.2
+
+# Advertise only the LAN subnet. Advertising the WAN /31 makes the IPsec peer
+# reachable through the tunnel itself, and the tunnel goes down.
+set network virtual-router default protocol redist-profile rp-connected filter type connect
+set network virtual-router default protocol redist-profile rp-connected filter destination 192.168.101.0/24
+set network virtual-router default protocol redist-profile rp-connected action redist
+set network virtual-router default protocol redist-profile rp-connected priority 1
+set network virtual-router default protocol bgp redist-rules rp-connected enable yes
+set network virtual-router default protocol bgp redist-rules rp-connected address-family-identifier ipv4
+set network virtual-router default protocol bgp redist-rules rp-connected route-table unicast
+set network virtual-router default protocol bgp policy export rules r-connected match route-table unicast
+set network virtual-router default protocol bgp policy export rules r-connected used-by PG-HW
+set network virtual-router default protocol bgp policy export rules r-connected action allow
+
+# Security policy
+set rulebase security rules allow-ike-ipsec from untrust
+set rulebase security rules allow-ike-ipsec to untrust
+set rulebase security rules allow-ike-ipsec source any
+set rulebase security rules allow-ike-ipsec destination any
+set rulebase security rules allow-ike-ipsec application [ ike ipsec-esp-udp ipsec-esp ipsec-ah ]
+set rulebase security rules allow-ike-ipsec service application-default
+set rulebase security rules allow-ike-ipsec action allow
+set rulebase security rules allow-vpn-bgp-lan from [ trust vpn ]
+set rulebase security rules allow-vpn-bgp-lan to [ trust vpn ]
+set rulebase security rules allow-vpn-bgp-lan source any
+set rulebase security rules allow-vpn-bgp-lan destination any
+set rulebase security rules allow-vpn-bgp-lan application any
+set rulebase security rules allow-vpn-bgp-lan service any
+set rulebase security rules allow-vpn-bgp-lan action allow
